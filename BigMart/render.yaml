@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: bigmart-api
+    env: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://your-static-site.example.com,https://your-temp-preview.example.com
+    # If you need the training data inside the app, mount a persistent disk or bake it into the repo.

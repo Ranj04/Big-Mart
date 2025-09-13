@@ -1,0 +1,18 @@
+# Node
+node_modules/
+.npm/
+.next/
+out/
+dist/
+build/
+coverage/
+*.log
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env*
+.ipynb_checkpoints/
+# OS/IDE
+.DS_Store
+.vscode/

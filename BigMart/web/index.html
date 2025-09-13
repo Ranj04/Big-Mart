@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Big Mart — Sales Forecasting</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="container">
+    <h1>🛒 Big Mart Sales Forecasting</h1>
+    <p class="muted">Upload a CSV of item/outlet rows → download predictions. Configure your API URL below.</p>
+
+    <section class="card">
+      <h2>API Settings</h2>
+      <div class="row">
+        <label>API Base URL</label>
+        <input id="apiBase" type="text" placeholder="https://your-api.example.com" />
+        <button id="btnSave">Save</button>
+      </div>
+      <div class="row">
+        <button id="btnHealth">Check Health</button>
+        <span id="health" class="mono"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Predict on CSV</h2>
+      <input id="file" type="file" accept=".csv" />
+      <button id="btnPredict">Predict & Download</button>
+      <pre id="out" class="mono"></pre>
+    </section>
+  </main>
+  <script src="./script.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+pandas
+numpy
+scikit-learn
+jupyter
+streamlit
+gradio
+fastapi
+uvicorn
+python-multipart
+joblib
