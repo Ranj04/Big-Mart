@@ -1,4 +1,5 @@
 import argparse
+from pathlib import Path
 import pandas as pd
 from src.baseline import load_data, build_pipeline
 from src.utils import raw_path, processed_path
@@ -33,6 +34,7 @@ def cmd_predict(args):
             out[col] = test_df[col].values
     cols = [c for c in ["Item_Identifier", "Outlet_Identifier"] if c in out.columns] + [c for c in out.columns if c == "Prediction"]
     out = out[cols] if cols else out
+    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(args.output, index=False)
     print(f"Wrote: {args.output}")
 
