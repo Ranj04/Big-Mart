@@ -5,7 +5,7 @@ Predicts Item_Outlet_Sales using scikit-learn pipeline with cross-validation.
 
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import cross_val_score, train_test_split
+from sklearn.model_selection import cross_val_score
 from sklearn.preprocessing import StandardScaler, OneHotEncoder, FunctionTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.pipeline import Pipeline
