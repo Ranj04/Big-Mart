@@ -56,7 +56,7 @@ Endpoints:
 - `POST /v1/predict-csv`: multipart upload (field `file`); returns a CSV with `Item_Identifier`, `Outlet_Identifier` (when present) and `Prediction`
 - `POST /v1/predict-json`: JSON array of row objects (or `{"rows": [...]}`); returns `{"count": n, "predictions": [...]}`
 
-Inputs are validated: required columns must be present, numeric columns must be numeric, and uploads and row counts are capped. Predict endpoints are rate limited per client IP.
+Inputs are validated: required columns must be present, numeric columns must be numeric, and request bodies and row counts are capped (the body cap applies before the body is parsed). Predict endpoints are rate limited per connecting IP; behind a reverse proxy that is the proxy's address, so all clients share one limit.
 
 Environment variables:
 | Variable | Default | Purpose |
