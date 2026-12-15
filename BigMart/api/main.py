@@ -119,14 +119,6 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Big Mart API", version="1.0.0", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
-)
 
 
 def _require_model():
@@ -135,29 +127,119 @@ def _require_model():
     return _model
 
 
-def _check_rate_limit(request: Request) -> None:
+RATE_LIMIT_OVERFLOW_KEY = "__overflow__"
+PREDICT_PATH_PREFIX = "/v1/predict"
+
+
+def _allow_request(client_ip: str) -> bool:
+    """Sliding one-minute window per client IP. Returns False when over the limit."""
     limit = _positive_env_int(
         "RATE_LIMIT_PER_MINUTE", DEFAULT_RATE_LIMIT_PER_MINUTE
     )
-    client_ip = request.client.host if request.client else "unknown"
     now = time.monotonic()
     cutoff = now - 60.0
     with _rate_lock:
-        if len(_rate_requests) > RATE_LIMIT_MAX_CLIENTS:
-            # Drop clients with no requests in the current window so the
-            # table cannot grow without bound.
+        if client_ip not in _rate_requests and len(_rate_requests) >= RATE_LIMIT_MAX_CLIENTS:
+            # Drop clients with no requests in the current window.
             for ip in [k for k, v in _rate_requests.items() if not v or v[-1] <= cutoff]:
                 del _rate_requests[ip]
+            if len(_rate_requests) >= RATE_LIMIT_MAX_CLIENTS:
+                # Table still full: new clients share one bucket, so memory stays bounded.
+                client_ip = RATE_LIMIT_OVERFLOW_KEY
         timestamps = _rate_requests[client_ip]
         while timestamps and timestamps[0] <= cutoff:
             timestamps.popleft()
         if len(timestamps) >= limit:
-            raise HTTPException(
+            return False
+        timestamps.append(now)
+        return True
+
+
+def _max_request_body_bytes() -> int:
+    return (
+        _positive_env_int("MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES)
+        + MULTIPART_OVERHEAD_BYTES
+    )
+
+
+class PredictGuardMiddleware:
+    """Rate-limit and cap the body of predict requests before FastAPI parses them.
+
+    FastAPI reads and parses multipart/JSON bodies before the endpoint runs, so
+    limits checked inside the endpoint come too late. This reads at most
+    MAX_UPLOAD_BYTES (+ multipart overhead) from the socket, including chunked
+    bodies without a Content-Length, then replays the buffered body to the app.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "POST"
+            or not scope["path"].startswith(PREDICT_PATH_PREFIX)
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        client = scope.get("client")
+        if not _allow_request(client[0] if client else "unknown"):
+            response = JSONResponse(
+                {"detail": "rate_limit_exceeded"},
                 status_code=429,
-                detail="rate_limit_exceeded",
                 headers={"Retry-After": "60"},
             )
-        timestamps.append(now)
+            await response(scope, receive, send)
+            return
+
+        limit = _max_request_body_bytes()
+        too_large = JSONResponse(
+            {
+                "detail": "upload too large: maximum is "
+                f"{_positive_env_int('MAX_UPLOAD_BYTES', DEFAULT_MAX_UPLOAD_BYTES)} bytes"
+            },
+            status_code=413,
+        )
+        for name, value in scope.get("headers", []):
+            if name == b"content-length" and value.isdigit() and int(value) > limit:
+                await too_large(scope, receive, send)
+                return
+
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body.extend(message.get("body", b""))
+            if len(body) > limit:
+                await too_large(scope, receive, send)
+                return
+            if not message.get("more_body", False):
+                break
+
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
+app = FastAPI(title="Big Mart API", version="1.0.0", lifespan=lifespan)
+# Added first so CORS (added last, outermost) also covers its 413/429 replies.
+app.add_middleware(PredictGuardMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 
 def _validate_frame(frame: pd.DataFrame, *, row_limit: int) -> pd.DataFrame:
@@ -243,17 +325,8 @@ def schema():
 
 @app.post("/v1/predict-csv")
 async def predict_csv(request: Request, file: UploadFile = File(...)):
-    _check_rate_limit(request)
     _require_model()
     max_bytes = _positive_env_int("MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES)
-    # Reject clearly oversized requests from the declared length too; the
-    # multipart body is parsed before this handler runs.
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > max_bytes + MULTIPART_OVERHEAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"upload too large: maximum is {max_bytes} bytes",
-        )
     chunks: list[bytes] = []
     total = 0
     while True:
@@ -304,7 +377,6 @@ async def predict_csv(request: Request, file: UploadFile = File(...)):
 
 @app.post("/v1/predict-json")
 def predict_json(request: Request, payload: Any = Body(...)):
-    _check_rate_limit(request)
     _require_model()
     rows = payload.get("rows") if isinstance(payload, dict) and "rows" in payload else payload
     if not isinstance(rows, list):

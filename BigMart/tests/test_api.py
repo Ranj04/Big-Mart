@@ -259,10 +259,51 @@ def test_rate_limit_table_prunes_idle_clients(monkeypatch):
     for ip in ["10.0.0.1", "10.0.0.2", "10.0.0.3"]:
         api._rate_requests[ip].append(-1000.0)
 
-    class _Req:
-        class client:
-            host = "10.0.0.9"
-
-    api._check_rate_limit(_Req())
+    assert api._allow_request("10.0.0.9")
 
     assert list(api._rate_requests) == ["10.0.0.9"]
+
+
+def test_rate_limit_table_is_bounded_when_all_clients_are_active(monkeypatch):
+    from collections import deque
+
+    monkeypatch.setattr(api, "RATE_LIMIT_MAX_CLIENTS", 2)
+    monkeypatch.setattr(api, "_rate_requests", api.defaultdict(deque))
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "1")
+    assert api._allow_request("10.0.0.1")
+    assert api._allow_request("10.0.0.2")
+
+    # New clients share one overflow bucket instead of growing the table.
+    assert api._allow_request("10.0.0.3")
+    assert not api._allow_request("10.0.0.4")
+    assert set(api._rate_requests) == {"10.0.0.1", "10.0.0.2", api.RATE_LIMIT_OVERFLOW_KEY}
+
+
+def test_chunked_body_over_cap_is_rejected_before_parsing(client, monkeypatch):
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", "8")
+    chunk = b"x" * 4096
+
+    def body():
+        for _ in range(8):
+            yield chunk
+
+    response = client.post(
+        "/v1/predict-json",
+        content=body(),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 413
+    assert "upload too large" in response.json()["detail"]
+
+
+def test_guard_errors_carry_cors_headers(client, sample_rows, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE", "1")
+    api._rate_requests.clear()
+    headers = {"Origin": "http://localhost:5173"}
+
+    client.post("/v1/predict-json", json=_json_rows(sample_rows.head(1)), headers=headers)
+    limited = client.post("/v1/predict-json", json=_json_rows(sample_rows.head(1)), headers=headers)
+
+    assert limited.status_code == 429
+    assert limited.headers["access-control-allow-origin"] == "http://localhost:5173"
