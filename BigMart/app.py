@@ -113,7 +113,7 @@ except Exception:
     pass
 
 st.subheader("Training data preview")
-st.dataframe(df.head(10), use_container_width=True)
+st.dataframe(df.head(10), width="stretch")
 st.write(f"Rows: **{len(df):,}**, Features (X): **{X.shape[1]}**, Target: `{TARGET}`")
 
 if do_train:
@@ -157,7 +157,7 @@ if do_submit:
         sub_df = make_submission_df(test_df, preds)
 
         st.subheader("Submission preview")
-        st.dataframe(sub_df.head(20), use_container_width=True)
+        st.dataframe(sub_df.head(20), width="stretch")
 
         out_path = processed_path("bigmart_submission.csv")
         out_path.parent.mkdir(parents=True, exist_ok=True)
