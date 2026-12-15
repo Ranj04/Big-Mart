@@ -12,8 +12,8 @@ def cmd_cv(args):
     pipe = build_pipeline(X)
 
     from sklearn.model_selection import cross_val_score
-    from sklearn.metrics import mean_squared_error, make_scorer
-    rmse = make_scorer(lambda yt, yp: mean_squared_error(yt, yp, squared=False), greater_is_better=False)
+    from sklearn.metrics import root_mean_squared_error, make_scorer
+    rmse = make_scorer(root_mean_squared_error, greater_is_better=False)
     scores = cross_val_score(pipe, X, y, cv=args.folds, scoring=rmse, n_jobs=-1)
     print(f"CV RMSE: {-scores.mean():.4f} ± {scores.std():.4f}")
 

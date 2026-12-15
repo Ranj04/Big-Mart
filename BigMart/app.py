@@ -25,8 +25,8 @@ def get_default_paths():
 
 def compute_cv(pipe, X, y, cv=5):
     from sklearn.model_selection import cross_val_score
-    from sklearn.metrics import mean_squared_error, make_scorer
-    rmse_scorer = make_scorer(lambda yt, yp: mean_squared_error(yt, yp, squared=False), greater_is_better=False)
+    from sklearn.metrics import root_mean_squared_error, make_scorer
+    rmse_scorer = make_scorer(root_mean_squared_error, greater_is_better=False)
     scores = cross_val_score(pipe, X, y, cv=cv, scoring=rmse_scorer, n_jobs=-1)
     return scores  # negative RMSE (by scorer convention)
 
