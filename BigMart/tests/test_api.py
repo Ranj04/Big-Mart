@@ -100,6 +100,19 @@ def test_csv_upload_size_limit_is_enforced_while_reading(client, monkeypatch):
     assert "upload too large" in response.json()["detail"]
 
 
+def test_csv_upload_rejected_by_declared_length(client, monkeypatch):
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", "8")
+    body = b"x" * (api.MULTIPART_OVERHEAD_BYTES + 1024)
+
+    response = client.post(
+        "/v1/predict-csv",
+        files={"file": ("large.csv", body, "text/csv")},
+    )
+
+    assert response.status_code == 413
+    assert "upload too large" in response.json()["detail"]
+
+
 def test_csv_row_limit(client, sample_rows, monkeypatch):
     monkeypatch.setenv("MAX_CSV_ROWS", "1")
 

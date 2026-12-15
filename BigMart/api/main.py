@@ -53,6 +53,7 @@ DEFAULT_MAX_CSV_ROWS = 20_000
 DEFAULT_MAX_JSON_ROWS = 1_000
 DEFAULT_RATE_LIMIT_PER_MINUTE = 60
 UPLOAD_CHUNK_BYTES = 64 * 1024
+MULTIPART_OVERHEAD_BYTES = 16 * 1024
 
 ALLOWED_ORIGINS = [
     origin.strip()
@@ -237,6 +238,14 @@ async def predict_csv(request: Request, file: UploadFile = File(...)):
     _check_rate_limit(request)
     _require_model()
     max_bytes = _positive_env_int("MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES)
+    # Reject clearly oversized requests from the declared length too; the
+    # multipart body is parsed before this handler runs.
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > max_bytes + MULTIPART_OVERHEAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"upload too large: maximum is {max_bytes} bytes",
+        )
     chunks: list[bytes] = []
     total = 0
     while True:
