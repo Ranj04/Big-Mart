@@ -249,3 +249,20 @@ def test_cors_never_allows_credentials(client):
     assert response.headers["access-control-allow-origin"] == "http://localhost:8080"
     assert "access-control-allow-credentials" not in response.headers
 
+
+
+def test_rate_limit_table_prunes_idle_clients(monkeypatch):
+    from collections import deque
+
+    monkeypatch.setattr(api, "RATE_LIMIT_MAX_CLIENTS", 2)
+    monkeypatch.setattr(api, "_rate_requests", api.defaultdict(deque))
+    for ip in ["10.0.0.1", "10.0.0.2", "10.0.0.3"]:
+        api._rate_requests[ip].append(-1000.0)
+
+    class _Req:
+        class client:
+            host = "10.0.0.9"
+
+    api._check_rate_limit(_Req())
+
+    assert list(api._rate_requests) == ["10.0.0.9"]

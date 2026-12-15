@@ -54,6 +54,7 @@ DEFAULT_MAX_JSON_ROWS = 1_000
 DEFAULT_RATE_LIMIT_PER_MINUTE = 60
 UPLOAD_CHUNK_BYTES = 64 * 1024
 MULTIPART_OVERHEAD_BYTES = 16 * 1024
+RATE_LIMIT_MAX_CLIENTS = 10_000
 
 ALLOWED_ORIGINS = [
     origin.strip()
@@ -140,6 +141,11 @@ def _check_rate_limit(request: Request) -> None:
     now = time.monotonic()
     cutoff = now - 60.0
     with _rate_lock:
+        if len(_rate_requests) > RATE_LIMIT_MAX_CLIENTS:
+            # Drop clients with no requests in the current window so the
+            # table cannot grow without bound.
+            for ip in [k for k, v in _rate_requests.items() if not v or v[-1] <= cutoff]:
+                del _rate_requests[ip]
         timestamps = _rate_requests[client_ip]
         while timestamps and timestamps[0] <= cutoff:
             timestamps.popleft()
