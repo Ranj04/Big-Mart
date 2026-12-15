@@ -19,14 +19,9 @@ Write-Host "==> Showing versions"
 python -V
 pip -V
 
-Write-Host "==> Installing pinned, wheel-only deps (no source builds)"
+Write-Host "==> Installing pinned, wheel-only deps from requirements.txt (no source builds)"
 # Use only prebuilt wheels and be verbose so we can see progress
-$pkgs = @(
-  "numpy==2.3.3",
-  "pandas==2.3.2",
-  "scikit-learn==1.7.2"
-)
-pip install --only-binary=:all: -v $pkgs
+pip install --only-binary=:all: -v -r requirements.txt
 
 Write-Host "==> Freeze to requirements.lock (non-authoritative)"
 pip freeze | Out-File -Encoding ASCII "requirements.lock"

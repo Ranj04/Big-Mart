@@ -1,0 +1,8 @@
+# Development and test tools. Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest==9.2.0
+httpx==0.29.0
+# jupyter is for notebooks/. gradio was in the original requirements; no code imports it yet.
+# Neither is needed by the API image.
+jupyter
+gradio
