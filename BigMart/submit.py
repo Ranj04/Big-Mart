@@ -23,12 +23,7 @@ def main():
         return
 
     test_df = pd.read_csv(test_csv)
-    # minimal harmonization mirroring load_data()
-    if "Item_Fat_Content" in test_df.columns:
-        test_df["Item_Fat_Content"] = (test_df["Item_Fat_Content"]
-                                       .replace({"LF":"Low Fat","low fat":"Low Fat","reg":"Regular"}))
-    if "Item_Visibility" in test_df.columns:
-        test_df.loc[test_df["Item_Visibility"] == 0, "Item_Visibility"] = np.nan
+    # Cleanup (fat-content labels, zero visibility) runs inside the pipeline.
 
     preds = pipe.predict(test_df)
     out = pd.DataFrame({"Prediction": preds})

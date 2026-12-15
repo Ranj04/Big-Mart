@@ -24,6 +24,25 @@ def load_data(filepath=None):
     return pd.read_csv(filepath)
 
 
+FAT_CONTENT_MAP = {"LF": "Low Fat", "low fat": "Low Fat", "reg": "Regular"}
+
+
+def clean_frame(df):
+    """Harmonise raw Big Mart rows the same way for training and prediction.
+
+    - maps Item_Fat_Content spellings (LF, low fat, reg) to Low Fat / Regular;
+    - treats Item_Visibility == 0 as missing, so the imputer fills it.
+    Returns a new DataFrame; columns that are absent are left alone.
+    """
+    df = df.copy()
+    if "Item_Fat_Content" in df.columns:
+        df["Item_Fat_Content"] = df["Item_Fat_Content"].replace(FAT_CONTENT_MAP)
+    if "Item_Visibility" in df.columns:
+        vis = pd.to_numeric(df["Item_Visibility"], errors="coerce")
+        df["Item_Visibility"] = vis.mask(vis == 0)
+    return df
+
+
 def raw_path(filename):
     """Get path to file in data/raw directory."""
     return RAW_DIR / filename

@@ -6,7 +6,7 @@ Predicts Item_Outlet_Sales using scikit-learn pipeline with cross-validation.
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import cross_val_score, train_test_split
-from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.preprocessing import StandardScaler, OneHotEncoder, FunctionTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
@@ -17,7 +17,7 @@ import sys
 # Add src to path for imports
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.utils import load_data, preprocess_data, raw_path, processed_path
+from src.utils import load_data, preprocess_data, raw_path, processed_path, clean_frame
 
 
 def build_pipeline(X):
@@ -49,7 +49,10 @@ def build_pipeline(X):
     )
     
     # Create the full pipeline
+    # The 'clean' step applies the same raw-data cleanup at fit and predict time,
+    # so callers (CLI, Streamlit, API) can pass raw rows straight in.
     pipeline = Pipeline(steps=[
+        ('clean', FunctionTransformer(clean_frame)),
         ('pre', preprocessor),
         ('model', RandomForestRegressor(n_estimators=100, random_state=42))
     ])
