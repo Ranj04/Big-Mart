@@ -1,64 +1,106 @@
 # Big Mart Sales Forecasting (Regression)
-Predict per-item, per-outlet sales (`Item_Outlet_Sales`) using classic Big Mart features (item attributes, outlet meta, visibility, etc.).
+Predict per-item, per-outlet sales (`Item_Outlet_Sales`) from product attributes (Item_Weight, Item_Fat_Content, Item_Type, Item_Visibility, Item_MRP) and outlet metadata (Outlet_Identifier, Outlet_Establishment_Year, Outlet_Size, Outlet_Location_Type, Outlet_Type).
 
-## Data layout (put these files here)
-Place the original CSVs in `data/raw/`:
-- `Train Big Mart.csv`
-- `Test Big Mart.csv`
+The model is a scikit-learn Pipeline: a cleanup step (fat-content labels, zero visibility treated as missing), median/most-frequent imputation, scaling and one-hot encoding, then a RandomForestRegressor. It is evaluated with 5-fold cross-validation on RMSE.
 
-> If your files have slightly different names, adjust `src/baseline.py` paths or rename the files to match.
+All commands below run from this `BigMart/` folder.
 
-## Quickstart
+## Data
+The original CSVs are tracked in `data/raw/`:
+- `data/raw/Train Big Mart.csv`
+- `data/raw/Test Big Mart.csv`
+
+Paths are resolved from the code, so scripts work from any working directory.
+
+## Setup
+Needs Python 3.12 or newer.
+
 ```bash
-python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt    # runtime: model, CLI, Streamlit, API
+pip install -r requirements-dev.txt  # optional: pytest, httpx, jupyter, gradio
+```
 
-pip install -r requirements.txt
-python -m src.baseline
+`scripts/setup_env.sh` (macOS/Linux) and `scripts/setup_env.ps1` (Windows) do the same with wheel-only installs. `requirements.lock` holds the full resolved set.
+
+## Train and evaluate
+```bash
+python -m src.baseline        # 5-fold CV, writes data/processed/baseline_predictions.csv
+python submit.py              # fits on train, writes data/processed/bigmart_submission.csv
+python -m src.train_and_save  # writes models/bigmart_pipeline.joblib + models/bigmart_metadata.json (used by the API)
 ```
 
 ## CLI
+```bash
+python cli.py cv --folds 5
+python cli.py predict --input "data/raw/Test Big Mart.csv" --output reports/bigmart_submission.csv
+```
+`--output` defaults to `data/processed/bigmart_submission.csv`; missing folders are created.
 
-- python cli.py cv --folds 5
-- python cli.py predict --input "data/raw/Test Big Mart.csv" --output "reports/bigmart_submission.csv"
+## Streamlit app
+```bash
+streamlit run app.py
+```
+Uses the CSVs in `data/raw/` by default, or uploaded files. "Train & Evaluate" runs cross-validation and shows feature importances; "Generate Test Predictions" writes `data/processed/bigmart_submission.csv` and offers it as a download.
 
-## Run
+## API (FastAPI)
+```bash
+python -m src.train_and_save           # the API needs a trained model
+uvicorn api.main:app --reload --port 8000
+```
 
-- uvicorn api.main:app --reload --port 8000
+Endpoints:
+- `GET /health`: `{"ok": true, "meta": {...}}`, or 503 when no model is loaded
+- `GET /v1/schema`: required columns and input limits
+- `POST /v1/predict-csv`: multipart upload (field `file`); returns a CSV with `Item_Identifier`, `Outlet_Identifier` (when present) and `Prediction`
+- `POST /v1/predict-json`: JSON array of row objects (or `{"rows": [...]}`); returns `{"count": n, "predictions": [...]}`
+
+Inputs are validated: required columns must be present, numeric columns must be numeric, and uploads and row counts are capped. Predict endpoints are rate limited per client IP.
+
+Environment variables:
+| Variable | Default | Purpose |
+|---|---|---|
+| `ALLOWED_ORIGINS` | `http://localhost:8080`, `http://127.0.0.1:8080`, `http://localhost:5173`, `http://127.0.0.1:5173`, `https://localhost`, `https://127.0.0.1` | Comma-separated CORS origins; covers the local `web/` and `web-next/` dev servers |
+| `MODEL_PATH` | `models/bigmart_pipeline.joblib` | Model file to load |
+| `MAX_UPLOAD_BYTES` | `5242880` (5 MB) | CSV upload size cap |
+| `MAX_CSV_ROWS` | `20000` | Row cap for predict-csv |
+| `MAX_JSON_ROWS` | `1000` | Row cap for predict-json |
+| `RATE_LIMIT_PER_MINUTE` | `60` | Predict requests per client IP per minute |
 
 ## Docker
-
-- docker build -t bigmart:latest .
-- docker run --rm -p 8501:8501 -v "$(pwd)/data:/app/data" bigmart:latest
-
-## What this project does
-Predicts per-item, per-outlet sales (`Item_Outlet_Sales`) using product attributes (Item_Weight, Item_Fat_Content, Item_Type, Item_Visibility) and outlet metadata (Outlet_Size, Outlet_Location_Type, Outlet_Type, etc.). The baseline uses a scikit-learn Pipeline (impute numerics, one-hot categoricals) and RandomForestRegressor, evaluated via 5-fold CV with RMSE.
-
-## How to use (quickstart)
+The image trains the model during the build, so it starts with `models/bigmart_pipeline.joblib` in place.
 ```bash
-python -m venv .venv
-# Windows:
-.\.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
-pip install -r requirements.txt
-python -m src.baseline         # run CV
-python submit.py               # write reports/bigmart_submission.csv if test CSV present
-streamlit run app.py           # interactive UI
+docker build -t bigmart:latest .
+docker run --rm -p 8000:8000 -e ALLOWED_ORIGINS="http://localhost:5173" bigmart:latest
+curl http://localhost:8000/health
+```
+The container listens on `$PORT` if set, otherwise 8000.
 
-## Deploy
-- **API (Render):** Connect GitHub repo → "New Web Service" from `render.yaml`. Set `ALLOWED_ORIGINS` to your static site URL(s). After first deploy, run training locally (`python -m src.train_and_save`) and commit/push the resulting `models/bigmart_pipeline.joblib` so the container has it. Alternatively host the model artifact in cloud storage and download at startup.
-- **Static Site (Netlify or GitHub Pages):** Point Netlify to the repo with `publish = web/`. In the page, set the API Base URL to your Render domain (e.g., `https://bigmart-api.onrender.com`).
+## Frontends
+Both call `/health` and `/v1/predict-csv`; web-next also calls `/v1/predict-json`. For a deployed frontend, add its origin to the API's `ALLOWED_ORIGINS`.
 
-## Next.js Frontend (web-next)
+### Static page (`web/`)
+Plain HTML/JS. Serve it locally with `python -m http.server 8080 --directory web`, or deploy it to Netlify (`netlify.toml` publishes `web/`). Set the API Base URL in the page.
 
-### Local run
+### Next.js (`web-next/`)
+Needs Node 20.9 or newer.
 ```bash
 cd web-next
 cp .env.local.example .env.local   # optional; you can also set the API Base URL in the UI
-npm i
-npm run dev
-# Visit http://localhost:5173 and set API Base URL to http://localhost:8000 (your FastAPI)
+npm ci
+npm run dev                        # http://localhost:5173
+npm run build && npm start         # production build
+npm run lint
+```
+
+## Tests
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+The tests train a small model on a sample of the training data, so they don't need `models/`.
+
+## Deploy
+- **API (Render):** `render.yaml` defines a Docker web service rooted at `BigMart/` with health check `/health`. The Docker build trains the model. Set `ALLOWED_ORIGINS` to your frontend URL(s); the values in `render.yaml` are placeholders.
+- **Static site (Netlify or GitHub Pages):** publish `web/`, then set the API Base URL in the page to your API domain.
