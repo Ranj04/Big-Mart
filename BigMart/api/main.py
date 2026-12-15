@@ -32,7 +32,7 @@ def _project_path(value: str) -> Path:
 MODEL_PATH = _project_path(
     os.environ.get("MODEL_PATH", "models/bigmart_pipeline.joblib")
 )
-METADATA_PATH = MODEL_DIR / "bigmart_metadata.json"
+METADATA_NAME = "bigmart_metadata.json"  # read from the model file's folder
 TARGET = "Item_Outlet_Sales"
 
 NUMERIC_COLUMNS = ["Item_Weight", "Item_Visibility", "Item_MRP"]
@@ -104,8 +104,9 @@ def _load_model() -> None:
         return
     try:
         _model = joblib.load(MODEL_PATH)
-        if METADATA_PATH.is_file():
-            _meta = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
+        metadata_path = MODEL_PATH.parent / METADATA_NAME
+        if metadata_path.is_file():
+            _meta = json.loads(metadata_path.read_text(encoding="utf-8"))
     except Exception:
         _model = None
         _meta = {}
