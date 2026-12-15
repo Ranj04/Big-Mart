@@ -69,10 +69,10 @@ def preprocess_data(data, is_train=True):
     df = data.copy()
     
     # Handle missing values in Item_Weight
-    df['Item_Weight'].fillna(df['Item_Weight'].mean(), inplace=True)
+    df['Item_Weight'] = df['Item_Weight'].fillna(df['Item_Weight'].mean())
     
     # Handle missing values in Outlet_Size
-    df['Outlet_Size'].fillna('Unknown', inplace=True)
+    df['Outlet_Size'] = df['Outlet_Size'].fillna('Unknown')
     
     # Clean Item_Fat_Content
     df['Item_Fat_Content'] = df['Item_Fat_Content'].replace({
