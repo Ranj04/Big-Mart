@@ -15,7 +15,11 @@ export function setApiBase(v: string) {
   if (typeof window !== "undefined") localStorage.setItem(KEY, v);
 }
 
-export async function health(): Promise<any> {
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export async function health(): Promise<unknown> {
   const res = await fetch(`${getApiBase()}/health`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Health failed: ${res.status}`);
   return res.json();

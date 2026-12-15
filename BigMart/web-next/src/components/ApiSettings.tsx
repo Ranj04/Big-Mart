@@ -1,12 +1,20 @@
 "use client";
-import { useEffect, useState } from "react";
-import { getApiBase, setApiBase, health } from "@/lib/api";
+import { useState, useSyncExternalStore } from "react";
+import { getApiBase, setApiBase, health, errorMessage } from "@/lib/api";
+
+function subscribeToStorage(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
 
 export default function ApiSettings() {
-  const [base, setBase] = useState("");
+  // Saved value comes from localStorage on the client ("" while prerendering);
+  // draft holds unsaved edits.
+  const saved = useSyncExternalStore(subscribeToStorage, getApiBase, () => "");
+  const [draft, setDraft] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("");
-
-  useEffect(() => { setBase(getApiBase()); }, []);
+  const base = draft ?? saved;
+  const setBase = setDraft;
 
   async function onSave() {
     setApiBase(base.trim());
@@ -19,8 +27,8 @@ export default function ApiSettings() {
     try {
       const j = await health();
       setStatus(JSON.stringify(j));
-    } catch (e: any) {
-      setStatus(`Error: ${e.message || e}`);
+    } catch (e: unknown) {
+      setStatus(`Error: ${errorMessage(e)}`);
     }
   }
 

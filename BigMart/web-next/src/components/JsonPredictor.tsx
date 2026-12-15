@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { predictJson } from "@/lib/api";
+import { predictJson, errorMessage } from "@/lib/api";
 
 const sample = [
   { "Item_Identifier": "FDA15", "Item_Weight": 9.3, "Item_Fat_Content": "Low Fat", "Item_Visibility": 0.016047301, "Item_Type": "Dairy", "Item_MRP": 249.8092, "Outlet_Identifier": "OUT049", "Outlet_Establishment_Year": 1999, "Outlet_Size": "Medium", "Outlet_Location_Type": "Tier 1", "Outlet_Type": "Supermarket Type1" }
@@ -16,8 +16,8 @@ export default function JsonPredictor() {
       const rows = JSON.parse(text);
       const res = await predictJson(rows);
       setOut(JSON.stringify(res, null, 2));
-    } catch (e: any) {
-      setOut(`Error: ${e.message || e}`);
+    } catch (e: unknown) {
+      setOut(`Error: ${errorMessage(e)}`);
     }
   }
 

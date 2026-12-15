@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { predictCsv } from "@/lib/api";
+import { predictCsv, errorMessage } from "@/lib/api";
 
 export default function CsvPredictor() {
   const [file, setFile] = useState<File | null>(null);
@@ -16,8 +16,8 @@ export default function CsvPredictor() {
       a.href = url; a.download = "bigmart_predictions.csv"; a.click();
       URL.revokeObjectURL(url);
       setMsg("Downloaded bigmart_predictions.csv");
-    } catch (e: any) {
-      setMsg(`Error: ${e.message || e}`);
+    } catch (e: unknown) {
+      setMsg(`Error: ${errorMessage(e)}`);
     }
   }
 
