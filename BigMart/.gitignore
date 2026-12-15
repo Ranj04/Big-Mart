@@ -8,6 +8,8 @@ __pycache__/
 # Data & outputs
 data/raw/*
 !data/raw/.gitkeep
+!data/raw/Train Big Mart.csv
+!data/raw/Test Big Mart.csv
 data/processed/*
 models/*
 reports/figures/*

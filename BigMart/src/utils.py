@@ -7,6 +7,11 @@ import numpy as np
 import os
 from pathlib import Path
 
+# Project root (the BigMart/ folder), so paths work from any working directory.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+RAW_DIR = PROJECT_ROOT / "data" / "raw"
+PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+
 
 def load_data(filepath=None):
     """Load CSV data from filepath. If no filepath provided, loads default train data."""
@@ -21,12 +26,12 @@ def load_data(filepath=None):
 
 def raw_path(filename):
     """Get path to file in data/raw directory."""
-    return Path("data/raw") / filename
+    return RAW_DIR / filename
 
 
 def processed_path(filename):
     """Get path to file in data/processed directory."""
-    return Path("data/processed") / filename
+    return PROCESSED_DIR / filename
 
 
 def preprocess_data(data, is_train=True):
@@ -89,7 +94,8 @@ def create_submission(predictions, test_data, filename='submission.csv'):
         'Item_Outlet_Sales': predictions
     })
     
-    os.makedirs('data/processed', exist_ok=True)
-    submission.to_csv(f'data/processed/{filename}', index=False)
+    out_path = processed_path(filename)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    submission.to_csv(out_path, index=False)
     
     return submission

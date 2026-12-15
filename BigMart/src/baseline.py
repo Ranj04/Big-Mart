@@ -17,7 +17,7 @@ import sys
 # Add src to path for imports
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.utils import load_data, preprocess_data, raw_path
+from src.utils import load_data, preprocess_data, raw_path, processed_path
 
 
 def build_pipeline(X):
@@ -65,7 +65,7 @@ def main():
     # Load data
     print("Loading data...")
     train_data = load_data()
-    test_data = load_data('data/raw/Test Big Mart.csv')
+    test_data = load_data(raw_path('Test Big Mart.csv'))
     
     print(f"Train data shape: {train_data.shape}")
     print(f"Test data shape: {test_data.shape}")
@@ -104,9 +104,10 @@ def main():
     })
     
     # Save predictions
-    os.makedirs('data/processed', exist_ok=True)
-    submission.to_csv('data/processed/baseline_predictions.csv', index=False)
-    print("Predictions saved to data/processed/baseline_predictions.csv")
+    out_path = processed_path('baseline_predictions.csv')
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    submission.to_csv(out_path, index=False)
+    print(f"Predictions saved to {out_path}")
     
     print("Baseline model training completed!")
 
